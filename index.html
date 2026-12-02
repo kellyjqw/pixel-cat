@@ -99,6 +99,7 @@ S.face={v:1,t:1,d:0};S.ear={v:0,t:0,d:0};
 const NT=5,tail=Array.from({length:NT},()=>({v:0,d:0}));
 const PAL={
  '橘猫':{base:'#f08a2c',dark:'#b04c18',light:'#ffdcaa',eye:'#7dff6a',nose:'#ff8fa0',pat:'tabby'},
+ '狸花猫':{base:'#a08a68',dark:'#3e3326',light:'#e3d6bb',eye:'#c6e046',nose:'#d0766a',pat:'tabby',sf:4.6},
  '奶牛猫':{base:'#5b6078',dark:'#41455a',light:'#f6f2ea',eye:'#ffd23a',nose:'#ff9db0',pat:'tux'},
  '蓝灰':{base:'#97a4b8',dark:'#6c788c',light:'#e7edf4',eye:'#ffae35',nose:'#ff9db0',pat:'plain'},
  '纯剪影':{base:'#ffe7c2',dark:'#ffe7c2',light:'#ffe7c2',eye:'#0f0e13',nose:'#ffe7c2',pat:'sil'}};
@@ -207,7 +208,7 @@ function raster(t){
  function bodyHit(x,y,q){let best=1e9,bi=0,bh=0;for(let s=0;s<6;s++){const[d,h]=dSeg(x,y,q.body[s],q.body[s+1]);if(d<best){best=d;bi=s;bh=h}}const u=(bi+bh)/6,rr=q.br*(1.05-.1*u);if(best>rr)return null;
   const cxp=lerp(q.body[bi][0],q.body[bi+1][0],bh),cyp=lerp(q.body[bi][1],q.body[bi+1][1],bh);const v=-(x-cxp)*q.ax[1]+(y-cyp)*q.ax[0];return{u,v,rr}}
  function bodyCol(b,pat,q){if(pat=='sil')return 2;
-  if(pat=='tabby'){if(b.v>b.rr*.45)return 4;return((b.u*3.2+.15)%1)<.33&&b.v<b.rr*.3?3:2}
+  if(pat=='tabby'){if(b.v>b.rr*.45)return 4;return((b.u*(P.sf||3.2)+.15)%1)<.33&&b.v<b.rr*.3?3:2}
   if(pat=='tux')return b.u>.7&&b.v>-b.rr*.2||b.v>b.rr*.6?4:2;
   return b.v>b.rr*.5?4:2}
  // shadow

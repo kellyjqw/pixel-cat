@@ -18,6 +18,7 @@ DEF = {  # 名称: (最小, 最大, 默认, 弹簧角频率)
 }
 PAL = {
     "橘猫": dict(base="#f08a2c", dark="#b04c18", light="#ffdcaa", eye="#7dff6a", nose="#ff8fa0", pat="tabby"),
+    "狸花猫": dict(base="#a08a68", dark="#3e3326", light="#e3d6bb", eye="#c6e046", nose="#d0766a", pat="tabby", sf=4.6),
     "奶牛猫": dict(base="#5b6078", dark="#41455a", light="#f6f2ea", eye="#ffd23a", nose="#ff9db0", pat="tux"),
     "蓝灰": dict(base="#97a4b8", dark="#6c788c", light="#e7edf4", eye="#ffae35", nose="#ff9db0", pat="plain"),
     "纯剪影": dict(base="#ffe7c2", dark="#ffe7c2", light="#ffe7c2", eye="#0f0e13", nose="#ffe7c2", pat="sil"),
@@ -197,7 +198,7 @@ class PixelCat:
         cxp = B[bi, 0] + (B[bi + 1, 0] - B[bi, 0]) * bh; cyp = B[bi, 1] + (B[bi + 1, 1] - B[bi, 1]) * bh
         v = -(X - cxp) * q["axis"][1] + (Y - cyp) * q["axis"][0]
         if pat == "sil": bc = np.full((R, R), 2)
-        elif pat == "tabby": bc = np.where(v > rr * .45, 4, np.where((((u * 3.2 + .15) % 1) < .33) & (v < rr * .3), 3, 2))
+        elif pat == "tabby": bc = np.where(v > rr * .45, 4, np.where((((u * P.get("sf", 3.2) + .15) % 1) < .33) & (v < rr * .3), 3, 2))
         elif pat == "tux": bc = np.where(((u > .7) & (v > -rr * .2)) | (v > rr * .6), 4, 2)
         else: bc = np.where(v > rr * .5, 4, 2)
         paint(best <= rr, bc.astype(np.uint8))

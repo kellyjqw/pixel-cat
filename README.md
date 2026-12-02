@@ -45,7 +45,7 @@ python3 play_terminal.py samples/output_frames_32.jsonl
 python3 live.py --params samples/params.jsonl
 ```
 
-`render.py` / `live.py` 的选项：`--res 16|32|64`，`--palette 橘猫|奶牛猫|蓝灰|纯剪影`；`render.py` 还有 `--fps`（默认 10）。
+`render.py` / `live.py` 的选项：`--res 16|32|64`，`--palette 橘猫|狸花猫|奶牛猫|蓝灰|纯剪影`；`render.py` 还有 `--fps`（默认 10）。
 
 在 `index.html` 里点"回放 params.jsonl"选择文件，即可按时间戳回放。
 
@@ -138,7 +138,7 @@ cat.params()               # 当前（弹簧后的）参数
 pixelcat.setSim(false)
 pixelcat.setTargets({stand: 1, sit: 1, yaw: .8, face: -1})
 pixelcat.setResolution(16)      // 16 / 32 / 64
-pixelcat.setPalette('奶牛猫')   // 橘猫 / 奶牛猫 / 蓝灰 / 纯剪影
+pixelcat.setPalette('奶牛猫')   // 橘猫 / 狸花猫 / 奶牛猫 / 蓝灰 / 纯剪影
 pixelcat.getParams()            // 当前（弹簧后的）参数
 pixelcat.getFrame()             // 当前帧，格式同上
 ```
