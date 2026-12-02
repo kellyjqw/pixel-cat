@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>程序化像素猫原型</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a maker's bench prototype — calm, precise, a little playful
+   IDEA: a small LED matrix gadget sitting on the desk, with a control strip beside it
+   PICTURE: the lit pixel cat inside a dark bezel, large, first thing you see
+   COLOUR and TYPE: warm paper / night ground, near-black device, the cat's own fur colours as the only bright hues; Noto Sans SC
+   LAYOUT: device left, grouped sliders right; stacks under 820px */
+:root{color-scheme:light dark;--bg:light-dark(#ece7dd,#121016);--ink:light-dark(#1d1a17,#ece7dd);--mute:light-dark(#6d665c,#9c94a6);--panel:light-dark(#f7f3ec,#1b1820);--line:light-dark(#d8d0c2,#2c2834);--acc:#f08a2c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Noto Sans SC",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1180px;margin:0 auto;padding:clamp(20px,3.5vw,48px) max(4vw,16px)}
+h1{font-size:clamp(26px,3.4vw,36px);line-height:1.1;margin:0 0 6px;font-weight:700;text-wrap:balance}
+.sub{color:var(--mute);margin:0 0 24px;max-width:62ch}
+.grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(18px,3vw,40px);align-items:start}
+@media(max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
+.dev{background:#1c1a22;border-radius:30px;padding:clamp(14px,2.4vw,26px);box-shadow:0 1px 0 #3a3644 inset,0 24px 50px -24px #0009}
+.dev canvas{display:block;width:100%;aspect-ratio:1;border-radius:10px;background:#0f0e13}
+.stat{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;color:#a79fb2;font-size:13px;margin-top:14px}
+.dot{width:9px;height:9px;border-radius:50%;background:#3a3644;display:inline-block;margin-right:6px;vertical-align:-1px;transition:background .25s}
+.dot.on{background:#7dff6a;transition:none}
+.note{color:var(--mute);font-size:13px;margin:14px 2px 0}
+.side{display:grid;gap:14px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
+.box h2{font-size:14px;font-weight:700;margin:0 0 10px}
+.row{display:flex;flex-wrap:wrap;gap:6px}
+button,.seg label{font:inherit;font-size:14px;min-height:38px;padding:6px 12px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--mute)}
+button:focus-visible,input:focus-visible+span,input[type=range]:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button.act{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label{display:inline-flex;align-items:center;position:relative}
+.seg label:has(input:checked){background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.sl{display:grid;grid-template-columns:7.2em minmax(0,1fr) 3em;gap:10px;align-items:center;min-height:34px}
+.sl span{font-size:14px}.sl output{font-size:12px;color:var(--mute);text-align:right;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--acc);height:28px}
+.tog{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.tog input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc)}
+.lbl{font-size:13px;color:var(--mute);margin:4px 0 6px}
+@media (prefers-reduced-motion:reduce){.dot{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>程序化像素猫：连续参数驱动</h1>
+<p class="sub">每一帧都由十几个连续参数现场光栅化出来，没有预先画好的帧。拖动滑块设定目标值，弹簧负责追过去；打开模拟感知，就能看到低帧率、带抖动的输入驱动出来的效果。</p>
+<div class="grid">
+ <div>
+  <div class="dev">
+   <canvas id="cv" aria-label="像素猫显示屏"></canvas>
+   <div class="stat"><span><i class="dot" id="dot"></i><span id="st1">感知</span></span><span id="st2"></span></div>
+  </div>
+  <p class="note">感知输入是模拟数据：按行为随机生成目标值，再加上检测噪声，用来模拟真实摄像头的输出。</p>
+ </div>
+ <div class="side">
+  <div class="box">
+   <h2>感知模拟</h2>
+   <div class="tog"><label class="tog"><input type="checkbox" id="sim" checked> 模拟感知输入</label></div>
+   <div class="sl"><span>推理帧率</span><input type="range" id="fps" min="0.5" max="10" step="0.5" value="2"><output id="fpso">2 fps</output></div>
+   <div class="lbl">回放真实/样例参数（params.jsonl，会关闭模拟）</div>
+   <div class="row"><input type="file" id="pf" accept=".jsonl,.json,.txt" style="font-size:14px;max-width:100%"></div>
+   <div class="lbl" id="pfm" aria-live="polite"></div>
+   <div class="lbl">直接切换行为（会关闭模拟）</div>
+   <div class="row" id="pre"></div>
+  </div>
+  <div class="box">
+   <h2>姿态参数（目标值）</h2>
+   <div id="sls"></div>
+   <div class="row" style="margin-top:8px"><button id="fl">← 朝左</button><button id="fr">朝右 →</button></div>
+  </div>
+  <div class="box">
+   <h2>显示与硬件</h2>
+   <div class="lbl">分辨率</div>
+   <div class="seg" id="res"></div>
+   <div class="lbl">花色</div>
+   <div class="seg" id="pal"></div>
+   <div class="lbl">像素样式</div>
+   <div class="seg" id="sty"></div>
+   <div class="row" style="margin-top:6px"><button id="cp">复制当前帧（JSON 调色板索引）</button></div>
+   <div class="lbl" id="cpm" aria-live="polite"></div>
+  </div>
+ </div>
+</div>
+</div>
+<script>
+{
+const DEF={stand:[0,1,1,'站立'],sit:[0,1,0,'坐下'],curl:[0,1,0,'蜷成团'],stretch:[.7,1.3,1,'身体伸展'],arch:[-1,1,0,'拱背'],yaw:[0,1,0,'转头看镜头'],pitch:[-1,1,0,'抬头↔低头'],tailUp:[0,1,.55,'尾巴高度'],tailCurl:[-1,1,.2,'尾巴弯曲'],wag:[0,1,.1,'尾尖抖动'],speed:[0,1,0,'行走速度'],bow:[0,1,0,'前低后高']};
+const W={stand:5,sit:4,curl:2.6,stretch:5,arch:5,yaw:8,pitch:8,tailUp:6,tailCurl:5,wag:5,speed:3,bow:4,face:7,ear:22};
+const S={};for(const k in DEF)S[k]={v:DEF[k][2],t:DEF[k][2],d:0};
+S.face={v:1,t:1,d:0};S.ear={v:0,t:0,d:0};
+const NT=5,tail=Array.from({length:NT},()=>({v:0,d:0}));
+const PAL={
+ '橘猫':{base:'#f08a2c',dark:'#b04c18',light:'#ffdcaa',eye:'#7dff6a',nose:'#ff8fa0',pat:'tabby'},
+ '奶牛猫':{base:'#5b6078',dark:'#41455a',light:'#f6f2ea',eye:'#ffd23a',nose:'#ff9db0',pat:'tux'},
+ '蓝灰':{base:'#97a4b8',dark:'#6c788c',light:'#e7edf4',eye:'#ffae35',nose:'#ff9db0',pat:'plain'},
+ '纯剪影':{base:'#ffe7c2',dark:'#ffe7c2',light:'#ffe7c2',eye:'#0f0e13',nose:'#ffe7c2',pat:'sil'}};
+const BG='#0f0e13',OFF='#211e28',SH='#2e2a36';
+const r=(a,b)=>a+Math.random()*(b-a);
+const BEH={
+ '坐着张望':()=>({stand:1,sit:1,curl:0,stretch:1,arch:0,speed:0,tailUp:.05,tailCurl:-.2,wag:r(.05,.3),look:1}),
+ '散步':()=>({stand:1,sit:0,curl:0,stretch:1.08,arch:0,speed:r(.35,.9),tailUp:r(.65,1),tailCurl:r(0,.7),wag:.15,yaw:0,pitch:r(-.1,.2),flip:1}),
+ '揣手趴':()=>({stand:0,sit:0,curl:0,stretch:.85,arch:.15,speed:0,tailUp:0,tailCurl:-.6,wag:.05,look:1}),
+ '睡觉':()=>({stand:0,sit:0,curl:1,stretch:1,arch:0,speed:0,tailUp:0,tailCurl:0,wag:.02,yaw:.1,pitch:.5}),
+ '打招呼':()=>({stand:1,sit:0,curl:0,stretch:1,arch:.1,speed:0,tailUp:1,tailCurl:.75,wag:.45,yaw:.9,pitch:-.35}),
+ '伸懒腰':()=>({stand:1,bow:1,sit:0,curl:0,stretch:1.25,arch:-.5,speed:0,tailUp:.8,tailCurl:.2,wag:.1,yaw:0,pitch:-.5}),
+ '盯梢':()=>({stand:.55,sit:0,curl:0,stretch:.92,arch:-.1,speed:0,tailUp:.15,tailCurl:-.1,wag:1,yaw:0,pitch:.25})};
+const BW={'坐着张望':3,'散步':2,'揣手趴':2,'睡觉':1.5,'打招呼':1,'伸懒腰':.7,'盯梢':1};
+let R=32,pal='橘猫',sty='led',sim=true,fps=2,beh='坐着张望',cur=null,behEnd=0,nextTick=0,phase=0,breath=0,blinkAt=2,blinkEnd=0,twAt=4,prevHx=null,prevHv=0,frame=null,T0=performance.now();
+const $=s=>document.querySelector(s);
+const cv=$('#cv'),cx2=cv.getContext('2d');
+// ---------- UI ----------
+$('#sls').innerHTML=Object.entries(DEF).map(([k,d])=>`<label class="sl"><span>${d[3]}</span><input type="range" id="s_${k}" min="${d[0]}" max="${d[1]}" step="0.01" value="${d[2]}"><output id="o_${k}">${(+d[2]).toFixed(2)}</output></label>`).join('');
+$('#pre').innerHTML=Object.keys(BEH).map(b=>`<button data-b="${b}">${b}</button>`).join('');
+const seg=(id,name,opts,val)=>{$(id).innerHTML=opts.map(([v,l])=>`<label><input type="radio" name="${name}" value="${v}" ${v==val?'checked':''}>${l}</label>`).join('')};
+seg('#res','res',[[16,'16×16'],[32,'32×32'],[64,'64×64']],R);
+seg('#pal','pal',Object.keys(PAL).map(p=>[p,p]),pal);
+seg('#sty','sty',[['led','LED 圆点'],['px','方块像素']],sty);
+const syncSl=()=>{for(const k in DEF){const e=$('#s_'+k);e.value=S[k].t;$('#o_'+k).textContent=S[k].t.toFixed(2)}};
+const setSim=v=>{sim=v;$('#sim').checked=v;nextTick=0;if(v)pb=null};
+for(const k in DEF)$('#s_'+k).addEventListener('input',e=>{setSim(false);S[k].t=+e.target.value;$('#o_'+k).textContent=S[k].t.toFixed(2);markPre(null)});
+const markPre=b=>document.querySelectorAll('#pre button').forEach(x=>x.classList.toggle('act',x.dataset.b===b));
+const apply=(b,noise)=>{for(const k in cur)if(k in DEF){const[lo,hi]=DEF[k];S[k].t=Math.min(hi,Math.max(lo,cur[k]+(noise?r(-noise,noise):0)))}};
+$('#pre').addEventListener('click',e=>{const b=e.target.dataset.b;if(!b)return;setSim(false);beh=b;cur=BEH[b]();if(cur.look){S.yaw.t=r(0,.9);S.pitch.t=r(-.5,.3)}apply(b,0);syncSl();markPre(b);status()});
+$('#sim').addEventListener('change',e=>{setSim(e.target.checked);markPre(null)});
+$('#fps').addEventListener('input',e=>{fps=+e.target.value;$('#fpso').textContent=fps+' fps'});
+$('#fl').addEventListener('click',()=>{S.face.t=-1});$('#fr').addEventListener('click',()=>{S.face.t=1});
+$('#res').addEventListener('change',e=>{R=+e.target.value;status()});
+$('#pal').addEventListener('change',e=>{pal=e.target.value});
+$('#sty').addEventListener('change',e=>{sty=e.target.value});
+$('#cp').addEventListener('click',async()=>{const P=PAL[pal];const out={width:R,height:R,palette:[BG,SH,P.base,P.dark,P.light,'shade',P.eye,P.nose],pixels:Array.from(frame)};try{await navigator.clipboard.writeText(JSON.stringify(out));$('#cpm').textContent='已复制 '+R+'×'+R+' 帧，索引 0 为背景（LED 关）。'}catch(err){$('#cpm').textContent='浏览器拒绝了剪贴板写入。'}});
+function status(){$('#st1').textContent=sim?`感知 ${fps} fps · ${beh}`:`手动 · ${beh}`;$('#st2').textContent=`${R}×${R} 帧缓冲`}
+// ---------- perception sim ----------
+function simTick(t){
+ if(t>behEnd||!cur){const ks=Object.keys(BW),tot=ks.reduce((a,k)=>a+BW[k],0);let x=Math.random()*tot;beh=ks.find(k=>(x-=BW[k])<0)||ks[0];cur=BEH[beh]();behEnd=t+r(4,10);if(cur.flip&&Math.random()<.5)S.face.t=-S.face.t;if(cur.look){S.yaw.t=r(0,.9);S.pitch.t=r(-.5,.3)}}
+ apply(beh,.07);
+ if(cur.look&&Math.random()<.35){S.yaw.t=r(0,1);S.pitch.t=r(-.6,.35)}
+ syncSl();status();const d=$('#dot');d.classList.add('on');setTimeout(()=>d.classList.remove('on'),90);
+}
+// ---------- geometry ----------
+const lerp=(a,b,t)=>a+(b-a)*t,L2=(p,q,t)=>[lerp(p[0],q[0],t),lerp(p[1],q[1],t)];
+function dSeg(x,y,a,b){const bx=b[0]-a[0],by=b[1]-a[1],px=x-a[0],py=y-a[1];const h=Math.max(0,Math.min(1,(px*bx+py*by)/(bx*bx+by*by||1)));return[Math.hypot(px-bx*h,py-by*h),h]}
+const dEll=(x,y,c,rx,ry)=>(Math.hypot((x-c[0])/rx,(y-c[1])/ry)-1)*Math.min(rx,ry);
+function inTri(x,y,p){const s=(a,b)=>(b[0]-a[0])*(y-a[1])-(b[1]-a[1])*(x-a[0]);const d1=s(p[0],p[1]),d2=s(p[1],p[2]),d3=s(p[2],p[0]);return!((d1<0||d2<0||d3<0)&&(d1>0||d2>0||d3>0))}
+function geo(t){
+ const g=k=>S[k].v,k=32/R,G=29,cx=16;
+ const st=g('stand'),si=g('sit'),cu=g('curl'),sp=g('speed'),yaw=g('yaw'),pit=g('pitch');
+ const br=3.6*(1+.045*Math.sin(breath))*(1+.22*cu);
+ const L=11*g('stretch')*(1-.45*cu)*(1-.25*si),bob=sp*.45*Math.abs(Math.sin(phase));
+ const bw=g('bow'),lf=5.2*st*(1-cu)*(1-.75*bw),lr=5.2*st*(1-si)*(1-cu);
+ let hip=[cx-L/2,G-lr-br-bob],sh=[cx+L/2,G-lf-br*.95-bob];
+ hip=L2(hip,[cx-2.5,G-br],si);sh=L2(sh,[cx+2.2,G-br-8.5],si);
+ hip=L2(hip,[cx-3.2,G-br],cu);sh=L2(sh,[cx+3.2,G-br-.2],cu);
+ const ax=sh[0]-hip[0],ay=sh[1]-hip[1],al=Math.hypot(ax,ay)||1,nx=-ay/al,ny=ax/al;
+ const arch=g('arch')*2.2+cu*1.6,mid=[(hip[0]+sh[0])/2-nx*arch,(hip[1]+sh[1])/2-ny*arch];
+ const body=[];for(let i=0;i<=6;i++){const u=i/6;body.push([(1-u)*(1-u)*hip[0]+2*u*(1-u)*mid[0]+u*u*sh[0],(1-u)*(1-u)*hip[1]+2*u*(1-u)*mid[1]+u*u*sh[1]])}
+ let hc=[sh[0]+(3.3-1.3*yaw)*(1-.55*si),sh[1]-3.4-1.4*si+pit*2.6+bw*1.5];hc=L2(hc,[sh[0]+3.0,G-br*1.25-1.4],cu);
+ const hrx=3.3+.25*yaw,hry=2.9,mz=[hc[0]+lerp(2.7,0,yaw),hc[1]+lerp(.9,1.15,yaw)];
+ const eh=Math.max(3,2.3*k),ew=Math.max(1.5,1.15*k),tw=S.ear.v;
+ const ear=(b,side)=>[[b[0]-ew,b[1]],[b[0]+ew,b[1]],[b[0]+lerp(.35,side*.6,yaw)+tw*side,b[1]-eh]];
+ const earN=ear([hc[0]+lerp(-.3,1.9,yaw),hc[1]-hry+.8],1),earF=ear([hc[0]+lerp(-2.1,-1.9,yaw),hc[1]-hry+1],-1);
+ const strd=2.3*sp,lift=1.4*sp,lw=Math.max(1,.6*k);
+ const foot=(a,o)=>[a[0]+strd*Math.sin(phase+o),G-Math.max(0,Math.cos(phase+o))*lift];
+ const aF=[sh[0]-.6,sh[1]+1.2],aR=[hip[0]+.6,hip[1]+1.2],near=[],far=[];
+ if(lf>.6){near.push([aF,foot(aF,0)]);const f2=[aF[0]+.9,aF[1]];far.push([f2,foot(f2,Math.PI)])}
+ else if(cu<.5)near.push([[sh[0]+.3,G-.9],[sh[0]+2.7,G-.9]]);
+ if(lr>.6){near.push([aR,foot(aR,Math.PI)]);const r2=[aR[0]+.9,aR[1]];far.push([r2,foot(r2,0)])}
+ if(si>.3&&cu<.5)near.push([[hip[0]+.6,G-.85],[hip[0]+3.6,G-.85]]);
+ const thigh=si>.3&&cu<.5?{c:[hip[0]+.9,hip[1]+.2],rx:br*1.02*si,ry:br*.95*si}:null;
+ // tail
+ const up=g('tailUp'),tc=g('tailCurl'),wg=g('wag'),m=Math.max(si*.85,cu);
+ const tb=[hip[0]-br*.8,hip[1]-br*.25*(1-m)];let a=0,p=tb;const tp=[tb];
+ for(let i=0;i<NT;i++){const tg=lerp(i?tc*.42+wg*.6*Math.sin(t*8+i*1.1)*(i/NT)+.06*Math.sin(t*1.3+i*.7):lerp(-.6,1.5,up),i?-.42+wg*.15*Math.sin(t*6+i):-1.0,m);
+  const s=tail[i],w=14-i*2;s.d+=(w*w*(tg-s.v)-2*w*s.d)*DT;s.v+=s.d*DT;a+=s.v;p=[p[0]-Math.cos(a)*2.3,Math.min(G-.7,p[1]-Math.sin(a)*2.3)];tp.push(p)}
+ return{k,G,cx,br,hip,sh,body,hc,hrx,hry,mz,earN,earF,near,far,thigh,tp,yaw,pit,cu,lw,ax:[ax/al,ay/al],m}
+}
+// ---------- raster ----------
+let DT=1/60;
+function raster(t){
+ const q=geo(t),P=PAL[pal],f0=S.face.v,f=Math.sign(f0||1)*Math.max(.18,Math.abs(f0)),pat=P.pat;
+ const N=R*R,fb=new Uint8Array(N),tw=Math.max(.8,.6*q.k);
+ const fx=X=>q.cx+(X-q.cx)/f;
+ for(let j=0;j<R;j++)for(let i=0;i<R;i++){
+  const x=fx((i+.5)*q.k),y=(j+.5)*q.k;let c=0;
+  // front-to-back
+  if(inTri(x,y,q.earN))c=2;
+  else if(dEll(x,y,q.mz,1.55,1.25)<=0)c=pat=='sil'?2:pat=='tabby'?4:4;
+  else if(dEll(x,y,q.hc,q.hrx,q.hry)<=0)c=pat=='tabby'&&y<q.hc[1]-1.2&&Math.abs(x-q.hc[0])<.7?3:2;
+  else if(q.m>.5&&hitTail(x,y))c=tailCol(x,y,pat);
+  else if(q.near.some(s=>dSeg(x,y,s[0],s[1])[0]<=q.lw))c=pat=='tux'&&y>q.G-1.7?4:2;
+  else if(q.thigh&&dEll(x,y,q.thigh.c,q.thigh.rx,q.thigh.ry)<=0)c=pat=='tabby'&&((x*.5)%1+1)%1<.3?3:2;
+  else if(dSeg(x,y,q.sh,q.hc)[0]<=2.3)c=pat=='tux'&&y>q.sh[1]?4:2;
+  else{const b=bodyHit(x,y,q);if(b)c=bodyCol(b,pat,q);
+   else if(inTri(x,y,q.earF))c=q.yaw<.5?5:2;
+   else if(q.m<=.5&&hitTail(x,y))c=tailCol(x,y,pat);
+   else if(q.far.some(s=>dSeg(x,y,s[0],s[1])[0]<=q.lw))c=5}
+  fb[j*R+i]=c}
+ function hitTail(x,y){for(let s=0;s<NT;s++){const[d]=dSeg(x,y,q.tp[s],q.tp[s+1]);if(d<=Math.max(tw,.95-s*.05))return(hitTail.s=s,true)}return false}
+ function tailCol(x,y,pat){if(pat=='tabby')return hitTail.s%2?3:2;if(pat=='tux')return 2;return 2}
+ function bodyHit(x,y,q){let best=1e9,bi=0,bh=0;for(let s=0;s<6;s++){const[d,h]=dSeg(x,y,q.body[s],q.body[s+1]);if(d<best){best=d;bi=s;bh=h}}const u=(bi+bh)/6,rr=q.br*(1.05-.1*u);if(best>rr)return null;
+  const cxp=lerp(q.body[bi][0],q.body[bi+1][0],bh),cyp=lerp(q.body[bi][1],q.body[bi+1][1],bh);const v=-(x-cxp)*q.ax[1]+(y-cyp)*q.ax[0];return{u,v,rr}}
+ function bodyCol(b,pat,q){if(pat=='sil')return 2;
+  if(pat=='tabby'){if(b.v>b.rr*.45)return 4;return((b.u*3.2+.15)%1)<.33&&b.v<b.rr*.3?3:2}
+  if(pat=='tux')return b.u>.7&&b.v>-b.rr*.2||b.v>b.rr*.6?4:2;
+  return b.v>b.rr*.5?4:2}
+ // shadow
+ const jg=Math.min(R-1,Math.floor(q.G/q.k));const lo=q.hip[0]-q.br-1,hi=Math.max(q.sh[0],q.hc[0])+1;
+ for(let i=0;i<R;i++){const x=fx((i+.5)*q.k);if(x>lo&&x<hi&&!fb[jg*R+i])fb[jg*R+i]=1}
+ // eyes & nose
+ const shut=t<blinkEnd||q.cu>.55;const px=(w)=>[Math.floor((q.cx+(w[0]-q.cx)*f)/q.k),Math.floor(w[1]/q.k)];
+ const put=(w,c)=>{const[i,j]=px(w);if(i>=0&&i<R&&j>=0&&j<R&&fb[j*R+i]>1)fb[j*R+i]=c};
+ const ey=q.hc[1]-.35+q.pit*.25,eyeC=shut?(pat=='sil'?2:3):6;
+ if(!(shut&&R<32)){put([q.hc[0]+lerp(1.5,1.3,q.yaw),ey],eyeC);if(q.yaw>.5)put([q.hc[0]-1.3,ey],eyeC)}
+ if(R>=32&&q.yaw>.5&&pat!='sil')put([q.hc[0],q.hc[1]+1.2],7);
+ return fb}
+// ---------- draw ----------
+function draw(fb){
+ const P=PAL[pal],cols=[BG,SH,P.base,P.dark,P.light,mix(P.base,BG,.4),P.eye,P.nose];
+ const W0=cv.clientWidth,dpr=devicePixelRatio||1,Wp=Math.round(W0*dpr);if(cv.width!==Wp){cv.width=Wp;cv.height=Wp}
+ const c=Wp/R;cx2.fillStyle=BG;cx2.fillRect(0,0,Wp,Wp);
+ for(let j=0;j<R;j++)for(let i=0;i<R;i++){const v=fb[j*R+i];
+  if(sty=='led'){cx2.fillStyle=v?cols[v]:OFF;cx2.beginPath();cx2.arc((i+.5)*c,(j+.5)*c,c*.4,0,6.283);cx2.fill()}
+  else if(v){cx2.fillStyle=cols[v];cx2.fillRect(Math.floor(i*c),Math.floor(j*c),Math.ceil(c),Math.ceil(c))}}}
+function mix(a,b,t){const h=s=>[1,3,5].map(i=>parseInt(s.slice(i,i+2),16));const A=h(a),B=h(b);return'#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('')}
+// ---------- playback & API ----------
+let pb=null;
+function setTargets(o){for(const k in o){if(k in DEF){const[lo,hi]=DEF[k];S[k].t=Math.min(hi,Math.max(lo,+o[k]))}else if(k=='face')S.face.t=o[k]<0?-1:1}syncSl()}
+$('#pf').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{
+ const rows=(await f.text()).split(/\n/).map(l=>l.trim()).filter(Boolean).map(l=>JSON.parse(l));
+ const seq=rows.map(r=>{const c=(r.cats||[]).find(c=>c.primary)||(r.cats||[])[0];return{t:+r.t,p:c?c.params:null}});
+ if(!seq.length)throw 0;setSim(false);markPre(null);pb={seq,i:0,t0:(performance.now()-T0)/1000-seq[0].t};beh='回放';status();
+ $('#pfm').textContent=`已载入 ${seq.length} 帧，时长 ${(seq.at(-1).t-seq[0].t).toFixed(1)} 秒`}catch(err){$('#pfm').textContent='无法解析：每行应是一个 JSON 对象，含 t 和 cats[].params。'}});
+window.pixelcat={setTargets,setSim,getParams:()=>Object.fromEntries(Object.keys(S).map(k=>[k,+S[k].v.toFixed(3)])),
+ getFrame:()=>{const P=PAL[pal];return{width:R,height:R,palette:[BG,SH,P.base,P.dark,P.light,mix(P.base,BG,.4),P.eye,P.nose],pixels:Array.from(frame)}},
+ setResolution:n=>{R=n;document.querySelector(`#res input[value="${n}"]`).checked=true;status()},
+ setPalette:p=>{pal=p;document.querySelector(`#pal input[value="${p}"]`).checked=true}};
+// ---------- loop ----------
+let last=performance.now();
+function loop(now){
+ DT=Math.min(.05,(now-last)/1000);last=now;const t=(now-T0)/1000;
+ if(sim&&t>=nextTick){simTick(t);nextTick=t+1/fps}
+ if(pb&&!sim){while(pb.i<pb.seq.length&&pb.seq[pb.i].t+pb.t0<=t){const e=pb.seq[pb.i++];if(e.p)setTargets(e.p);$('#st1').textContent=`回放 ${pb.i}/${pb.seq.length}`;const d=$('#dot');d.classList.add('on');setTimeout(()=>d.classList.remove('on'),90)}if(pb.i>=pb.seq.length)pb=null}
+ for(const k in S){if(k=='ear')continue;const s=S[k],w=W[k];s.d+=(w*w*(s.t-s.v)-2*w*s.d)*DT;s.v+=s.d*DT}
+ const e=S.ear,ew=W.ear;e.d+=(ew*ew*(0-e.v)-.6*ew*e.d)*DT;e.v+=e.d*DT;
+ if(t>twAt){e.d+=r(-14,14);twAt=t+r(3,9)}
+ if(t>blinkAt){blinkEnd=t+.16;blinkAt=t+r(2.5,6)}
+ phase+=DT*S.speed.v*9;breath+=DT*(2.1+S.speed.v*3);
+ const hx=16-11*S.stretch.v/2,hv=(prevHx==null?0:(hx-prevHx)/DT);prevHx=hx;
+ const kick=Math.max(-3,Math.min(3,S.face.d*.25+(hv-prevHv)*.002));prevHv=hv;
+ tail.forEach((s,i)=>s.d+=kick*(i+1)*.5);
+ frame=raster(t);draw(frame);requestAnimationFrame(loop)}
+syncSl();status();requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
